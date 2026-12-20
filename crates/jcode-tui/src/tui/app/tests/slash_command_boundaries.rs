@@ -1,4 +1,33 @@
 #[test]
+fn bioarc_suggestions_follow_project_activation() {
+    let mut app = create_test_app();
+    app.session.working_dir = Some("/unrelated/project".into());
+    assert!(
+        !app.get_suggestions_for("/bioarc")
+            .iter()
+            .any(|(name, _)| name == "/bioarc")
+    );
+    assert!(app.get_suggestions_for("/bioarc select ").is_empty());
+
+    let cwd = crate::bioarc_workspace::ACTIVATION_ROOT;
+    app.session.working_dir = Some(cwd.into());
+    let active =
+        crate::bioarc_commands::session_state(&app.session.id, std::path::Path::new(cwd)).is_some();
+    assert_eq!(
+        app.get_suggestions_for("/bioarc")
+            .iter()
+            .any(|(name, _)| name == "/bioarc"),
+        active
+    );
+    assert_eq!(
+        app.get_suggestions_for("/bioarc ")
+            .iter()
+            .any(|(name, _)| name == "/bioarc select"),
+        active
+    );
+}
+
+#[test]
 fn known_slash_commands_dispatch_locally_without_starting_a_turn() {
     for (input, expected) in [
         ("/help compact", "/compact"),

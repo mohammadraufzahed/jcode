@@ -22,6 +22,70 @@ pub(crate) fn registered_command_names() -> impl Iterator<Item = &'static str> {
     REGISTERED_COMMANDS.iter().map(|command| command.name)
 }
 
+fn bioarc_suggestions(input: &str, root: &std::path::Path) -> Vec<(String, &'static str)> {
+    let arguments = input.strip_prefix("/bioarc ").unwrap_or("");
+    if let Some((command, _)) = arguments.split_once(' ') {
+        if matches!(command, "select" | "expand") {
+            return crate::bioarc_workspace::load_workspace(root)
+                .targets
+                .into_iter()
+                .map(|target| {
+                    (
+                        format!("/bioarc {command} {}", target.name),
+                        target.kind.as_str(),
+                    )
+                })
+                .collect();
+        }
+        return Vec::new();
+    }
+    [
+        ("targets", "List apps and packages"),
+        ("select", "Select a writable target"),
+        ("expand", "Expand the writable scope"),
+        ("status", "Show target status"),
+        ("docs", "Show target documentation"),
+        ("impact", "Show target dependencies and consumers"),
+        ("standards", "Show BioArc standards"),
+        ("verify", "Show target validation plan"),
+        ("clear", "Clear the selected target"),
+    ]
+    .into_iter()
+    .map(|(command, description)| (format!("/bioarc {command}"), description))
+    .collect()
+}
+
+#[cfg(test)]
+mod bioarc_completion_tests {
+    use super::*;
+
+    #[test]
+    fn bioarc_completion_discovers_commands_and_workspace_targets() {
+        let dir = tempfile::tempdir().unwrap();
+        for (folder, name) in [("apps/client", "client"), ("packages/form", "@bioarc/form")] {
+            let path = dir.path().join(folder);
+            std::fs::create_dir_all(&path).unwrap();
+            std::fs::write(path.join("package.json"), format!(r#"{{"name":"{name}"}}"#)).unwrap();
+        }
+        let commands = bioarc_suggestions("/bioarc ", dir.path());
+        assert!(commands.iter().any(|(name, _)| name == "/bioarc select"));
+        assert!(commands.iter().any(|(name, _)| name == "/bioarc verify"));
+        for command in ["select", "expand"] {
+            let targets = bioarc_suggestions(&format!("/bioarc {command} "), dir.path());
+            assert!(
+                targets
+                    .iter()
+                    .any(|(name, kind)| name == &format!("/bioarc {command} client")
+                        && *kind == "app")
+            );
+            assert!(targets.iter().any(|(name, kind)| name
+                == &format!("/bioarc {command} @bioarc/form")
+                && *kind == "package"));
+        }
+        assert!(bioarc_suggestions("/bioarc status ", dir.path()).is_empty());
+    }
+}
+
 impl App {
     pub fn input(&self) -> &str {
         &self.input
@@ -261,6 +325,17 @@ impl App {
 
         let prefix = input.to_lowercase();
         let prefix_trimmed = prefix.trim_end();
+
+        let bioarc_root = self.session.working_dir.as_deref().and_then(|cwd| {
+            let cwd = std::path::Path::new(cwd);
+            crate::bioarc_commands::session_state(&self.session.id, cwd)?;
+            crate::bioarc_workspace::active_workspace_root(cwd)
+        });
+        if prefix.starts_with("/bioarc ") {
+            return bioarc_root.map_or_else(Vec::new, |root| {
+                self.rank_suggestions(input, bioarc_suggestions(input, &root))
+            });
+        }
 
         if prefix.starts_with("/cloud ") {
             let mut candidates = vec![
@@ -1012,7 +1087,11 @@ impl App {
             return self.rank_suggestions(input, suggestions);
         }
 
-        self.rank_suggestions(&prefix, self.command_candidates())
+        let mut candidates = self.command_candidates();
+        if bioarc_root.is_some() {
+            candidates.push(("/bioarc".into(), "BioArc project commands"));
+        }
+        self.rank_suggestions(&prefix, candidates)
     }
 
     /// Get command suggestions based on current input
@@ -1380,6 +1459,9 @@ impl App {
         matches!(
             cmd.trim(),
             "/help"
+                | "/bioarc"
+                | "/bioarc select"
+                | "/bioarc expand"
                 | "/?"
                 | "/btw"
                 | "/fork"
