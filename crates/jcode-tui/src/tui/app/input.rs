@@ -3893,6 +3893,23 @@ impl App {
         }
 
         let trimmed = input.trim();
+        if !self.is_remote
+            && (trimmed == "/bioarc"
+                || trimmed
+                    .strip_prefix("/bioarc")
+                    .is_some_and(|s| s.starts_with(char::is_whitespace)))
+        {
+            if let Some(output) = self.session.working_dir.as_deref().and_then(|cwd| {
+                crate::bioarc_commands::execute(
+                    &self.session.id,
+                    std::path::Path::new(cwd),
+                    &trimmed[7..],
+                )
+            }) {
+                self.push_display_message(DisplayMessage::system(output));
+                return;
+            }
+        }
         let handled = super::commands_dispatch::dispatch_local_command(self, trimmed);
         if handled {
             let embedded = super::commands_dispatch::contains_registered_slash_command(trimmed);

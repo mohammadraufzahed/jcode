@@ -1085,6 +1085,24 @@ pub(super) async fn handle_client(
                 active_skill,
                 no_reply,
             } => {
+                if !no_reply {
+                    let input = content.trim();
+                    if input == "/bioarc" || input.strip_prefix("/bioarc").is_some_and(|s| s.starts_with(char::is_whitespace)) {
+                        if client_is_processing {
+                            if crate::bioarc_commands::session_state(&client_session_id, std::path::Path::new(&initial_working_dir)).is_some() {
+                                let _ = client_event_tx.send(ServerEvent::Error { id, message: "Wait until the current turn finishes before using /bioarc.".into(), retry_after_secs: None });
+                                continue;
+                            }
+                        } else {
+                            let cwd = { agent.lock().await.working_dir().map(str::to_owned) };
+                            if let Some(output) = cwd.as_deref().and_then(|cwd| crate::bioarc_commands::execute(&client_session_id, std::path::Path::new(cwd), &input[7..])) {
+                                let _ = client_event_tx.send(ServerEvent::TextDelta { text: output });
+                                let _ = client_event_tx.send(ServerEvent::Done { id });
+                                continue;
+                            }
+                        }
+                    }
+                }
                 if no_reply {
                     account_retry = Default::default();
                     append_context_message(

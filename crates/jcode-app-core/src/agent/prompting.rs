@@ -134,10 +134,22 @@ impl Agent {
         &self,
         memory_prompt: Option<&str>,
     ) -> crate::prompt::SplitSystemPrompt {
+        let bioarc_context = self
+            .session
+            .working_dir
+            .as_deref()
+            .and_then(|cwd| {
+                crate::bioarc_commands::prompt_context(self.session_id(), std::path::Path::new(cwd))
+            })
+            .unwrap_or_default();
         if let Some(ref override_prompt) = self.session.system_prompt {
             return crate::prompt::SplitSystemPrompt {
                 static_part: self.append_session_system_prompt(override_prompt.clone()),
-                dynamic_part: crate::screen_context::dynamic_prompt(self.session_id()),
+                dynamic_part: format!(
+                    "{}{}",
+                    crate::screen_context::dynamic_prompt(self.session_id()),
+                    bioarc_context
+                ),
             };
         }
 
@@ -169,6 +181,7 @@ impl Agent {
         split
             .dynamic_part
             .push_str(&crate::screen_context::dynamic_prompt(self.session_id()));
+        split.dynamic_part.push_str(&bioarc_context);
         split
     }
 

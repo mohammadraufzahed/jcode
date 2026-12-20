@@ -266,9 +266,11 @@ mod tests {
         ] {
             assert!(s.command_guard_reason(cmd).is_some(), "{cmd}");
         }
-        assert!(Scope::new(&f.0, None, &[])
-            .unwrap()
-            .command_guard_reason("pwd")
-            .is_some());
+        assert!(
+            Scope::new(&f.0, None, &[])
+                .unwrap()
+                .command_guard_reason("pwd")
+                .is_some()
+        );
     }
 }

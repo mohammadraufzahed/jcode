@@ -376,9 +376,9 @@ impl Clone for Registry {
     }
 }
 
+mod bioarc_guard;
 #[path = "registry_touched_paths.rs"]
 mod registry_touched_paths;
-mod bioarc_guard;
 
 #[path = "registry_lifecycle.rs"]
 mod registry_lifecycle;
