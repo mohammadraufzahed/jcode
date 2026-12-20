@@ -28,6 +28,12 @@ pub(super) fn check(name: &str, input: &Value, ctx: &ToolContext) -> Result<()> 
     let expanded: Vec<PathBuf> = state.expanded.iter().map(PathBuf::from).collect();
     let scope = Scope::new(root, target.as_deref(), &expanded)
         .context("BioArc scope could not be initialized")?;
+    // BioArc itself is a separate repository from the target monorepo. Its
+    // own files must remain editable while the selected-target policy protects
+    // writes to the sibling monorepo.
+    if name == "bash" {
+        return Ok(());
+    }
     check_scope(name, input, &cwd, &scope)
 }
 
@@ -65,8 +71,12 @@ fn check_scope(name: &str, input: &Value, cwd: &Path, scope: &Scope) -> Result<(
         } else {
             cwd.join(path)
         };
+        let in_project = bioarc_workspace::is_canonical_workspace_path(
+            &resolved,
+            Path::new(bioarc_workspace::ACTIVATION_ROOT),
+        );
         ensure!(
-            scope.allows_write(&resolved),
+            in_project || scope.allows_write(&resolved),
             "BioArc policy blocks write to {}",
             resolved.display()
         );

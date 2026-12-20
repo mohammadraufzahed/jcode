@@ -38,7 +38,7 @@ fn states() -> &'static Mutex<HashMap<String, SessionState>> {
     STATES.get_or_init(|| Mutex::new(HashMap::new()))
 }
 fn root(cwd: &Path) -> Option<PathBuf> {
-    workspace::find_workspace_root(cwd, Path::new(workspace::CANONICAL_WORKSPACE_ROOT))
+    workspace::active_workspace_root(cwd)
 }
 pub fn session_state(session_id: &str, cwd: &Path) -> Option<SessionState> {
     root(cwd)?;
@@ -104,10 +104,16 @@ pub fn prompt_context(session_id: &str, cwd: &Path) -> Option<String> {
         .as_deref()
         .and_then(|name| workspace::resolve_target(&workspace.targets, name))
     else {
-        return Some("Bioarc is active. No target is selected. Inspect the workspace freely, but do not modify files. Ask the developer to use /bioarc select <target> before editing.".into());
+        return Some(format!(
+            "BioArc is active. The project {} is editable. No monorepo target is selected; ask the developer to use /bioarc select <target> before modifying files under {}.",
+            workspace::ACTIVATION_ROOT,
+            root.display()
+        ));
     };
     Some(format!(
-        "Bioarc target policy:\n- Active target: {} ({}) at {}\n- Writable folder: {}\n- Readable internal dependency closure: {}\n- Expanded writable folders: {}\n- Do not modify another app or package without /bioarc expand <target>.\n- Prefer existing code and Bioarc packages over adding dependencies.\n- Required validation: {}\n\n{}",
+        "Bioarc target policy:\n- The BioArc project at {} is editable.\n- Monorepo root: {}\n- Active target: {} ({}) at {}\n- Writable folder: {}\n- Readable internal dependency closure: {}\n- Expanded writable folders: {}\n- Do not modify another app or package without /bioarc expand <target>.\n- Prefer existing code and Bioarc packages over adding dependencies.\n- Required validation: {}\n\n{}",
+        workspace::ACTIVATION_ROOT,
+        root.display(),
         target.name,
         target.kind.as_str(),
         target.folder,

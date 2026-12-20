@@ -4,6 +4,18 @@ use std::path::{Component, Path, PathBuf};
 use std::{fs, process::Command};
 
 pub const CANONICAL_WORKSPACE_ROOT: &str = "/home/rick/workspaces/bioarc/modules-monorepo";
+/// Only sessions started inside this project enable BioArc commands and policy.
+pub const ACTIVATION_ROOT: &str = "/home/rick/workspaces/bioarc/BioArc";
+
+pub fn active_workspace_root(cwd: &Path) -> Option<PathBuf> {
+    if !is_canonical_workspace_path(cwd, Path::new(ACTIVATION_ROOT)) {
+        return None;
+    }
+    find_workspace_root(
+        Path::new(CANONICAL_WORKSPACE_ROOT),
+        Path::new(CANONICAL_WORKSPACE_ROOT),
+    )
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TargetKind {
@@ -407,6 +419,24 @@ mod tests {
         );
         write(root, "packages/bad/package.json", "not json");
         temp
+    }
+    #[test]
+    fn activation_is_limited_to_bioarc_project() {
+        let project = Path::new(ACTIVATION_ROOT);
+        assert!(is_canonical_workspace_path(project, project));
+        assert!(is_canonical_workspace_path(
+            &project.join("code/core"),
+            project
+        ));
+        assert!(!is_canonical_workspace_path(
+            Path::new(CANONICAL_WORKSPACE_ROOT),
+            project
+        ));
+        assert!(!is_canonical_workspace_path(
+            &project.join("../modules-monorepo"),
+            project
+        ));
+        assert!(active_workspace_root(Path::new(CANONICAL_WORKSPACE_ROOT)).is_none());
     }
     #[test]
     fn only_canonical_workspace_and_valid_targets() {
