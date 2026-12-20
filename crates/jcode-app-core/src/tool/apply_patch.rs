@@ -67,6 +67,22 @@ fn is_unified_diff(text: &str) -> bool {
     false
 }
 
+/// Return the paths the actual patch parsers will modify, including moves.
+pub(super) fn policy_paths(text: &str) -> Result<Vec<String>> {
+    if is_unified_diff(text) {
+        return super::patch::policy_paths(text);
+    }
+    Ok(parse_apply_patch(text)?
+        .into_iter()
+        .flat_map(|hunk| match hunk {
+            PatchHunk::AddFile { path, .. } | PatchHunk::DeleteFile { path } => vec![path],
+            PatchHunk::UpdateFile { path, move_to, .. } => {
+                std::iter::once(path).chain(move_to).collect()
+            }
+        })
+        .collect())
+}
+
 #[async_trait]
 impl Tool for ApplyPatchTool {
     fn name(&self) -> &str {

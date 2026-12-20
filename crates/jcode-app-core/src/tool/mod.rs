@@ -378,6 +378,7 @@ impl Clone for Registry {
 
 #[path = "registry_touched_paths.rs"]
 mod registry_touched_paths;
+mod bioarc_guard;
 
 #[path = "registry_lifecycle.rs"]
 mod registry_lifecycle;
@@ -913,6 +914,10 @@ impl Registry {
                     "Tool call blocked by pre_tool hook: {reason}"
                 ));
             }
+        }
+
+        if !is_custom {
+            bioarc_guard::check(resolved_name, &input, &ctx)?;
         }
 
         crate::logging::event_info(
