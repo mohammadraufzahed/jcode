@@ -95,10 +95,43 @@ impl Scope {
         if self.target.is_none() {
             return Some("No BioArc target is selected.");
         }
-        // No operands, options, shell syntax, or user-controlled executables.
-        // These informational builtins do not access other workspace targets.
-        match command.trim() {
-            "pwd" | "true" | "false" => None,
+        // Only simple unquoted words are recognized. Even approved programs may
+        // execute hooks, scripts or configured helpers, and can modify files.
+        if command
+            .chars()
+            .any(|c| !(c.is_ascii_alphanumeric() || " _-./=@,:+".contains(c)))
+        {
+            return Some("Shell syntax requires review.");
+        }
+        let words: Vec<_> = command.split_whitespace().collect();
+        if words.iter().any(|word| {
+            let path = Path::new(word);
+            let mut parts = path.components();
+            if matches!(parts.next(), Some(Component::Normal(s)) if s == "apps" || s == "packages")
+            {
+                let Some(Component::Normal(name)) = parts.next() else {
+                    return true;
+                };
+                let folder = path.components().take(2).collect::<PathBuf>();
+                let _ = name;
+                return self.target.as_ref() != Some(&folder) && !self.expanded.contains(&folder);
+            }
+            (word.contains("..") && !word.starts_with("--filter=")) || path.is_absolute()
+        }) {
+            return Some("Command mentions an outside or ambiguous path.");
+        }
+        match words.as_slice() {
+            ["pwd" | "true" | "false"] => None,
+            ["git", "status" | "diff" | "log"] => None,
+            ["pnpm", "turbo", "run", rest @ ..]
+                if !rest.is_empty()
+                    && rest.iter().all(|word| {
+                        matches!(*word, "build" | "check-types" | "test:run" | "validate")
+                            || word.starts_with("--filter=")
+                    }) =>
+            {
+                None
+            }
             _ => Some("Command requires review; shell filtering is not a sandbox."),
         }
     }
@@ -183,9 +216,15 @@ mod tests {
         let f = Fixture::new();
         let s = f.scope();
         assert_eq!(s.command_guard_reason("pwd"), None);
+        assert_eq!(s.command_guard_reason("git status"), None);
+        assert_eq!(
+            s.command_guard_reason("pnpm turbo run build check-types --filter=@bioarc/form..."),
+            None
+        );
+        // Validation scripts and Git configuration can still have side effects.
+        assert!(s.command_guard_reason("pnpm turbo run install").is_some());
         for cmd in [
             "",
-            "git status",
             "rm apps/a/file; git status",
             "echo hi > apps/a/file",
             "$(touch file)",
