@@ -123,6 +123,31 @@ impl Scope {
         match words.as_slice() {
             ["pwd" | "true" | "false"] => None,
             ["git", "status" | "diff" | "log"] => None,
+            ["ls", rest @ ..]
+                if rest.iter().all(|w| {
+                    !w.starts_with('-') || matches!(*w, "-a" | "-l" | "-la" | "-al" | "-1")
+                }) =>
+            {
+                None
+            }
+            ["cat", rest @ ..] if !rest.is_empty() && rest.iter().all(|w| !w.starts_with('-')) => {
+                None
+            }
+            ["rg", rest @ ..]
+                if !rest.is_empty()
+                    && rest.iter().all(|w| {
+                        !w.starts_with('-')
+                            || matches!(*w, "-n" | "-i" | "-l" | "-F" | "--files" | "--hidden")
+                    }) =>
+            {
+                None
+            }
+            ["pnpm", "--filter", filter, "run", task]
+                if !filter.starts_with('-')
+                    && matches!(*task, "build" | "check-types" | "test:run" | "validate") =>
+            {
+                None
+            }
             ["pnpm", "turbo", "run", rest @ ..]
                 if !rest.is_empty()
                     && rest.iter().all(|word| {
@@ -217,6 +242,13 @@ mod tests {
         let s = f.scope();
         assert_eq!(s.command_guard_reason("pwd"), None);
         assert_eq!(s.command_guard_reason("git status"), None);
+        assert_eq!(s.command_guard_reason("ls -la apps/a"), None);
+        assert_eq!(s.command_guard_reason("cat apps/a/package.json"), None);
+        assert_eq!(s.command_guard_reason("rg -n TODO apps/a"), None);
+        assert_eq!(
+            s.command_guard_reason("pnpm --filter @bioarc/form run build"),
+            None
+        );
         assert_eq!(
             s.command_guard_reason("pnpm turbo run build check-types --filter=@bioarc/form..."),
             None
